@@ -53,6 +53,7 @@ export function cameraRig(env){
     clickOrigin=null;clickable=false
     mouse=null;edgeX=edgeY=0
     player.stop()
+    env.onStop?.()
     canvas.classList.remove('moving')
   }
   function release(){
@@ -239,6 +240,10 @@ export function cameraRig(env){
     player.begin(camera,key,mode)
     return true
   }
+  function steer(x,forward){
+    if((x||forward)&&!player.mode&&!begin())return
+    player.steer(x,forward)
+  }
   function press(code,down){
     if(down&&(modal()||reading))return false
     const was=player.mode
@@ -316,6 +321,7 @@ export function cameraRig(env){
     if(!p||locked()||route||reading)return
     const dx=e.clientX-p[0],dy=e.clientY-p[1]
     if(clickOrigin&&Math.hypot(e.clientX-clickOrigin[0],e.clientY-clickOrigin[1])>3.8)disturbed=true
+    if(disturbed&&env.tour?.active)env.tour.take()
     if(pointers.size===2){
       const q=[...pointers.values()].find(a=>a!==p)
       const dist=(x,y)=>Math.max(1,Math.hypot(x-q[0],y-q[1]))
@@ -335,6 +341,10 @@ export function cameraRig(env){
     const clicked=pointers.delete(e.pointerId)&&!disturbed&&clickOrigin
     if(!pointers.size){
       canvas.classList.remove('moving');clickOrigin=null
+      if(env.tour?.active){
+        env.tour.wake()
+        return
+      }
       if(clicked&&e.type==='pointerup'&&performance.now()-unlockTime>290){
         const hit=env.pickProp?.(e.clientX/canvas.clientWidth*2-1,1-e.clientY/canvas.clientHeight*2)
         if(hit&&env.onAim?.(hit))return
@@ -347,13 +357,13 @@ export function cameraRig(env){
     if(clickable){clickable=false;lock(e)}
   })
   canvas.addEventListener('wheel',e=>{
-    if(modal()||reading)return
+    if(modal()||reading||env.tour?.active)return
     e.preventDefault()
     scale=clamp(scale*Math.exp(clamp(e.deltaY,-92,92)*.00114),.54,1.41)
     shift(true)
   },{passive:false})
   window.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||modal())return
+    if(env.tour?.active||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||modal())return
     if(e.target.matches('input,textarea,[contenteditable=true]')||reading)return
     if(e.code==='Space'&&!locked()&&e.target.matches('button:focus-visible,a:focus-visible'))return
     if(e.key==='Escape'&&(locked()||pending)){e.preventDefault();release();return}
@@ -368,10 +378,11 @@ export function cameraRig(env){
   })
   window.addEventListener('keyup',e=>press(e.code,false))
   window.addEventListener('blur',release)
+  window.addEventListener('pagehide',release)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
   document.addEventListener('focusin',e=>{if(e.target.closest('dialog,input'))release()})
   return {
-    update,project,press,home,begin,lock,release,read,dismiss,visit:travel,
+    update,project,press,steer,home,begin,lock,release,read,dismiss,visit:travel,
     resize(){frame=viewpoints(camera.aspect)},
     get mode(){return player.mode},
     get locked(){return locked()},

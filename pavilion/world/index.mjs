@@ -17,7 +17,7 @@ export async function createWorld(canvas,options){
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(46,canvas.clientWidth/canvas.clientHeight,.044,1040)
   const art=await loadArt()
-  const env={scene,renderer,camera,canvas,small,art,ticks:[],anchors:{},effects:{},onShift:options.onShift,onTrail:options.onTrail,onLock:options.onLock,onAim:options.onAim,message:options.message}
+  const env={scene,renderer,camera,canvas,small,art,ticks:[],anchors:{},effects:{},onShift:options.onShift,onTrail:options.onTrail,onLock:options.onLock,onStop:options.onStop,tour:options.tour,onAim:options.onAim,message:options.message}
   env.sky=buildSky(env)
   const terrain=buildLand(env)
   buildArchitecture(env)
@@ -71,10 +71,10 @@ export async function createWorld(canvas,options){
     }
     const dt=stamp?Math.min(.12,(now-stamp)*.001):0
     stamp=now
-    const settings=options.settings(dt)
+    const settings=options.settings(dt,camera)
     const {hour,season,paused}=settings
     if(!paused)time+=dt
-    rig.update(dt,paused)
+    if(!settings.cinematic)rig.update(dt,paused)
     // 减少动态效果时，在视角、日照和季节不变的帧跳过绘制。
     if(paused&&!fresh&&!captureRequest){
       const signature=[hour,season,rig.mist,rig.busy,rig.mode,rig.locked,camera.fov,...camera.matrixWorld.elements].join()

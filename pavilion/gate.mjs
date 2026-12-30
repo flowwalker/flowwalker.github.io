@@ -1,6 +1,7 @@
 import {setupReading,makeSky} from './reading.mjs'
 import {bindDial,hourName} from './controls.mjs'
 import {bindLeaf} from './leaf.mjs'
+import {bindCinema} from './cinema.mjs'
 import {soundscape} from './ambience.mjs'
 
 const $=s=>document.querySelector(s)
@@ -10,7 +11,7 @@ const gallery=$('#gallery'),directory=$('#directory')
 const media=matchMedia('(prefers-reduced-motion:reduce)')
 const title=document.title
 const places={home:'山门',study:'听风亭',peaks:'五峰手札',stars:'观星台',bridge:'云桥',falls:'观瀑台',pool:'水潭',ridge:'松岭'}
-const titles={...places,gallery:'浮光绘馆',library:'藏书阁'}
+const titles={...places,tour:'自动观景',gallery:'浮光绘馆',library:'藏书阁'}
 let active='home',toastTimer,engine=null,step=null
 let still=media.matches,starReturn=null
 const settings={hour:17.26,season:'autumn',sync:false,hold:false,scene:'home',paused:still}
@@ -26,6 +27,17 @@ function notify(text){
   toastTimer=setTimeout(()=>area.classList.remove('visible'),2530)
 }
 const audio=soundscape($('#audio-toggle'),notify)
+const tour=bindCinema($('#cinema'),hour=>{
+  if(!engine)return
+  tour.end()
+  active=settings.scene=body.dataset.scene='home'
+  settings.hour=hour;settings.sync=false;settings.hold=false;step=null
+  history.replaceState({gate:true,parent:null},'',location.pathname+location.search)
+  document.title=title
+  home.focus({preventScroll:true})
+  engine.rig.begin('fly')
+  updateDial()
+})
 const reading=setupReading(notify)
 const library=$('#library'),sheet=$('#library .paper')
 const shiftStar=makeSky(reading.posts)
@@ -43,6 +55,7 @@ const dial=bindDial($('.mountain-dock'),{
     home.focus({preventScroll:true})
     engine.rig.begin(mode==='toggle'?(engine.rig.mode==='fly'?'walk':'fly'):mode)
   },
+  steer:(x,forward)=>engine?.rig.steer(x,forward),
   press:(code,on)=>engine?.rig.press(code,on)
 })
 function followClock(){
@@ -111,7 +124,13 @@ function updateDial(){
   if(body.dataset.hour!==tag)body.dataset.hour=tag
   if(body.dataset.season!==settings.season)body.dataset.season=settings.season
 }
-function skyTime(dt){
+function skyTime(dt,camera){
+  if(tour.active){
+    const hour=tour.step(dt,camera)
+    const tag=hourName(hour)
+    if(body.dataset.hour!==tag)body.dataset.hour=tag
+    return {hour,season:settings.season,paused:false,cinematic:true}
+  }
   if(step){
     step.elapsed+=dt
     const k=still?1:Math.min(1,step.elapsed/step.duration)
@@ -128,6 +147,7 @@ function skyTime(dt){
   return settings
 }
 function setClean(hidden){
+  if(hidden)dial.releaseStick()
   dial.close()
   body.classList.toggle('clean',hidden)
   $('#show-ui').hidden=$('#capture').hidden=!hidden
@@ -179,6 +199,7 @@ function showLayer(key){
 }
 function visit(key,first=false){
   const was=active
+  if(tour.active)tour.end()
   active=key;closing=false
   if(key!=='library')leaf.leave()
   if(key==='library'&&was==='library'&&library.open){showLayer('library');return}
@@ -209,6 +230,8 @@ function visit(key,first=false){
     settings.sync=back.sync;settings.hold=back.hold
     advance(back.hour,first)
   }
+  const autoplay=key==='tour'
+  if(autoplay)key='home'
   settings.scene=key
   body.dataset.scene=key
   const from=history.state?.parent
@@ -221,7 +244,10 @@ function visit(key,first=false){
     else a.removeAttribute('aria-current')
   }
   if(engine){
-    if(isLayer(was)&&key===prior)engine.rig.dismiss(still)
+    if(autoplay){
+      engine.rig.visit('home',true)
+      tour.start()
+    }else if(isLayer(was)&&key===prior)engine.rig.dismiss(still)
     else engine.rig.visit(key,first||still||home.classList.contains('is-loading')||prior===key&&!engine.rig.walking)
   }
   updateDial()
@@ -251,11 +277,12 @@ const cursor=$('#aim span'),passing=$('#passing')
 function frame(rig,world,w,h){
   audio.mix(world)
   body.classList.toggle('crossing-scene',rig.busy)
-  const mist=rig.mist.toFixed(3)
+  const mist=(tour.active?tour.mist:rig.mist).toFixed(3)
   if(passing.dataset.opacity!==mist){
     passing.style.opacity=mist
     passing.dataset.opacity=mist
   }
+  if(tour.active)return
   const group=rig.place
   let target=null,best=Infinity
   for(const {nav,buttons} of mapGroups){
@@ -283,16 +310,18 @@ function frame(rig,world,w,h){
   }
 }
 function context(ok){
-  if(!ok){setClean(false);if(isLayer(active))showLayer(active)}
+  if(!ok){tour.end();setClean(false);if(isLayer(active))showLayer(active)}
   body.classList.toggle('fallback',!ok)
   $('.offline').hidden=ok
 }
 async function boot(){
   try{
-    const {createWorld}=await import('./world/index.mjs')
-    engine=await createWorld(canvas,{scene:settings.scene,settings:skyTime,frame,onShift,onTrail,onLock,onAim,message:notify,context,covered:()=>library.open||gallery.open})
+    const [{createWorld},movie]=await Promise.all([import('./world/index.mjs'),import('./world/itinerary.mjs')])
+    tour.init(movie)
+    engine=await createWorld(canvas,{scene:settings.scene,settings:skyTime,frame,tour,onShift,onTrail,onLock,onAim,onStop:()=>dial.releaseStick(),message:notify,context,covered:()=>library.open||gallery.open})
     if(engine.rig.key!==settings.scene)engine.rig.visit(settings.scene,true)
     if(isLayer(active))engine.rig.read(active,null,true)
+    else if(active==='tour')tour.start()
   }catch(e){
     console.error('无法进入三维山景',e)
     context(false)
@@ -308,7 +337,8 @@ document.addEventListener('click',event=>{
   const key=target.hash.slice(1)
   if(!Object.hasOwn(titles,key))return
   event.preventDefault()
-  if(target.hasAttribute('data-return'))returnFromLayer()
+  if(target.id==='film-exit')go('home',true)
+  else if(target.hasAttribute('data-return'))returnFromLayer()
   else go(key)
 })
 for(const panel of $$('dialog')){
@@ -335,7 +365,7 @@ $('#capture').onclick=async event=>{
   if(!engine)return
   const b=event.currentTarget
   b.disabled=true
-  const minutes=Math.floor(settings.hour*60)
+  const minutes=Math.floor((tour.active?tour.hour:settings.hour)*60)
   const label=[Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join('-')
   const season=seasons[settings.season]
   try{
@@ -363,6 +393,15 @@ for(const b of $$('button[data-action]')){
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||$('dialog[open]'))return
   if(e.target.matches('input,textarea,[contenteditable=true]'))return
+  if(tour.active){
+    tour.wake()
+    if(e.key==='Escape'){e.preventDefault();go('home',true);return}
+    if(e.code==='Space'&&!e.target.closest('button,a')){
+      e.preventDefault();if(!e.repeat)tour.toggle()
+    }else if(/^(Arrow(Up|Down|Left|Right)|Key[WASDIQEK])$/.test(e.code))tour.take()
+    else if(e.code==='KeyF'){e.preventDefault();tour.take()}
+    return
+  }
   if(e.key==='/'){e.preventDefault();search();return}
   if(e.key==='Escape'){
     if(engine?.rig.unlocking)return

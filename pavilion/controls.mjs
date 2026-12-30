@@ -44,12 +44,15 @@ export function bindDial(node,actions){
         <a href="#library" class="map-library">翻阅藏书阁 ${icon('arrow')}</a>
         <div class="modes"><button type="button" data-mode="walk">步行</button><button type="button" data-mode="fly">自由飞行</button></div>
         <p class="pc-help">WASD 或方向键移动 · 点击山景环顾<br>空格跳跃 · F 或双击空格飞行<br>空格上升 · Shift 下降 · R 复位</p>
-        <p class="touch-help">方向键移动 · 拖动环顾</p>
+        <p class="touch-help">左手推摇杆 · 右手滑动环顾<br>轻推慢行，推远加速 · 双指缩放</p>
       </section>
     </div>
     <nav class="steps" aria-label="方向键漫步">
       ${['Left','Up','Down','Right'].map((key,i)=>'<button type="button" aria-label="'+['向左移动','前进','后退','向右移动'][i]+'" title="'+['向左　A','前进　W','后退　S','向右　D'][i]+'" data-step="Arrow'+key+'">'+icon('arrow')+'</button>').join('')}
     </nav>
+    <div class="thumbstick" role="group" aria-label="移动摇杆，沿任意方向拖动，松手停止">
+      <span class="stick-knob" aria-hidden="true"></span>
+    </div>
     <div class="lift">
       <button aria-label="跳跃" type="button" data-step="Space">${icon('jump')}</button>
       <button aria-label="下降" type="button" data-step="ShiftLeft" hidden>${icon('arrow')}</button>
@@ -66,7 +69,7 @@ export function bindDial(node,actions){
     const target=$('#'+button.getAttribute('aria-controls'))
     const visible=sheet===target
     close()
-    if(!visible){sheet=target;opener=button;sheet.hidden=false;button.setAttribute('aria-expanded','true')}
+    if(!visible){releaseStick();sheet=target;opener=button;sheet.hidden=false;button.setAttribute('aria-expanded','true')}
   }
   const away=e=>{if(sheet&&!sheet.contains(e.target)&&!opener.contains(e.target))close()}
   document.addEventListener('pointerdown',away)
@@ -91,6 +94,7 @@ export function bindDial(node,actions){
     b.onpointercancel=b.onpointerup=b.onlostpointercapture=()=>actions.press(code,false)
     b.onclick=e=>{if(e.detail===0){actions.press(code,true);actions.press(code,false)}}
   }
+  const releaseStick=bindThumbstick($('.thumbstick'),actions.steer)
   const pressed=(b,active)=>b.setAttribute('aria-pressed',String(active))
   const clock=$('[data-clock]'),zone=$('small'),pause=$('.time-toggle'),out=$('output'),synced=$('.sync')
   let last=''
@@ -125,6 +129,51 @@ export function bindDial(node,actions){
     pressed($('.flight'),flight)
     for(const b of $$('[data-mode]'))pressed(b,b.dataset.mode===mode)
   }
-  return {refresh,shift,trail,close}
+  return {refresh,shift,trail,close,releaseStick}
 }
 
+
+// 只跟踪按住摇杆的手指。右手可以同时环顾、升降和跳跃。
+export function bindThumbstick(pad,steer){
+  const knob=pad.querySelector('.stick-knob')
+  let id=null,x=0,y=0,radius=1
+  function sample(e){
+    if(id===null||e.pointerId!==id)return
+    const dx=e.clientX-x,dy=e.clientY-y
+    const length=Math.hypot(dx,dy)
+    const radial=Math.min(1,length/radius)
+    const scale=length>radius?radius/length:1
+    knob.style.transform='translate3d('+dx*scale+'px,'+dy*scale+'px,0)'
+    // 中心留有静止区，拇指轻微抖动时不会误入漫游。
+    const speed=radial<=.125?0:Math.pow((radial-.125)/.875,1.18)
+    const gain=speed/Math.max(1,length)
+    steer(dx*gain,-dy*gain)
+  }
+  function release(e){
+    if(id===null||e?.pointerId!=null&&e.pointerId!==id)return
+    const pointer=id
+    id=null
+    pad.classList.remove('held')
+    knob.style.transform=''
+    steer(0,0)
+    if(pad.hasPointerCapture(pointer))pad.releasePointerCapture(pointer)
+  }
+  pad.addEventListener('pointerdown',e=>{
+    if(id!==null||e.button!==0)return
+    e.preventDefault()
+    const box=pad.getBoundingClientRect()
+    x=box.left+.5*box.width
+    y=box.top+.5*box.height
+    radius=Math.max(1,(box.width-knob.offsetWidth)*.5-3)
+    pad.setPointerCapture(e.pointerId)
+    id=e.pointerId
+    pad.classList.add('held')
+    sample(e)
+  })
+  pad.addEventListener('pointermove',sample)
+  for(const name of ['lostpointercapture','pointercancel','pointerup'])pad.addEventListener(name,release)
+  pad.addEventListener('contextmenu',e=>e.preventDefault())
+  window.addEventListener('resize',release)
+  window.addEventListener('pagehide',release)
+  return release
+}

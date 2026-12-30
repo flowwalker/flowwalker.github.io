@@ -16,12 +16,15 @@ const direction=new T.Euler(0,0,0,'YXZ')
 export function explorer(env){
   const keys=new Map(),eye=V(),vel=V(),target=V(),side=V(),old=V()
   let mode='',yaw=0,pitch=0,grounded=false,phase=0,stepLag=0,lens=62,boost=false
+  let stickX=0,stickForward=0
   let grace=0,jumpQueue=0,lastSpace=-1,lastW=-1
   let approach=0,entryY=0,entryZ=0
+  const touch=()=>typeof matchMedia==='function'?matchMedia('(max-width:680px),(pointer:coarse)').matches:env.small
   const is=key=>{for(const k of keys.values())if(k.action===key)return true;return false}
   const axis=(a,b)=>Number(is(a))-Number(is(b))
   function stop(){
     keys.clear()
+    stickX=stickForward=0
     vel.set(0,0,0)
     boost=false;lastSpace=lastW=-1;jumpQueue=0;grace=0
   }
@@ -38,6 +41,10 @@ export function explorer(env){
     vel.set(0,0,0)
     env.onTrail?.(mode)
     if(!announce)return
+    if(touch()){
+      env.message?.(mode==='fly'?'飞行　右侧按键升降，推摇杆前行':'步行　轻推慢行，推远加速')
+      return
+    }
     if(mode==='fly')env.message?.('飞行　空格升高 · Shift 降低 · F 落地')
     if(mode==='walk')env.message?.('步行　空格跳跃 · Shift 快走 · F 飞行')
   }
@@ -144,7 +151,7 @@ export function explorer(env){
     if(space.resolve(eye)&&eye.y<goalY-.001&&vel.y>0)vel.y=0
     if(!grounded&&eye.y< -8.146&&vel.y<0){
       change('fly',false)
-      env.message?.('已在云上悬停，按空格升高')
+      env.message?.(touch()?'已在云上悬停，点右侧上升':'已在云上悬停，按空格升高')
     }
     stepLag=clamp(stepLag,-.22,.22)*Math.exp(-dt*15.875)
     const speed=Math.hypot(eye.x-old.x,eye.z-old.z)
@@ -153,7 +160,7 @@ export function explorer(env){
   function advance(dt){
     old.copy(eye)
     const air=mode==='fly'
-    const forward=axis('forward','back'),lateral=axis('right','left')
+    const forward=axis('forward','back')+stickForward,lateral=axis('right','left')+stickX
     yaw+=axis('turnLeft','turnRight')*dt*1.629
     pitch=clamp(pitch+axis('up','down')*dt*1.301,-1.549,1.549)
     const angle=air?pitch:0
@@ -163,7 +170,8 @@ export function explorer(env){
     if(air)target.y+=axis('rise','shift')
     const speed=air?(boost?28.61:10.41):boost||is('shift')?6.13:3.178
     if(target.lengthSq()>1)target.normalize()
-    target.multiplyScalar(speed)
+    const push=Math.max(0,(Math.hypot(stickX,stickForward)-.8)*5)
+    target.multiplyScalar(speed*(1+push*(air?.52:.48)))
     const response=1-Math.exp(-dt*(air?10.76:18.8))
     vel.x=lerp(vel.x,target.x,response)
     vel.z=lerp(vel.z,target.z,response)
@@ -217,8 +225,12 @@ export function explorer(env){
     if(eye.distanceToSquared(env.anchors.peaks)<78)return 'bridge'
     return 'wild'
   }
-  return {begin,reset,stop,look,input,tick,location,
+  function steer(x,forward){
+    stickX=x
+    stickForward=forward
+  }
+  return {begin,reset,stop,look,input,tick,location,steer,
     get mode(){return mode},get grounded(){return grounded},
-    get moving(){return keys.size>0||vel.lengthSq()>.001||!grounded&&mode==='walk'}
+    get moving(){return stickX!==0||stickForward!==0||keys.size>0||vel.lengthSq()>.001||!grounded&&mode==='walk'}
   }
 }
