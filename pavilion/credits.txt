@@ -1,0 +1,39 @@
+浮境听风亭 · 山中漫游
+作者与内容  flowwalker
+
+构成
+  亭阁、书案、卷轴、黑猫、云桥、屋群、山体与飞鹤为本项目建模或由程序生成。
+  天光、云雾、风动、积雪、瀑布、涟漪和水潭倒影由浏览器实时绘制。
+  收藏和时间偏好仅保存在本地浏览器。正文按需读取本站公开文章。
+  绘馆使用作者原有文章的图像和题诗。
+  风、瀑布、夜虫与铃声由 OpenAI Sound 为本页生成，在本地剪辑、混合与循环。
+
+网页运行库
+  Three.js r179、GLTFLoader、BufferGeometryUtils
+  https://github.com/mrdoob/three.js  ·  lib/THREE-LICENSE.txt
+  meshoptimizer 与 gltfpack
+  https://github.com/zeux/meshoptimizer  ·  lib/MESHOPT-LICENSE.txt
+  three-mesh-bvh 0.9.2
+  https://github.com/gkjohnson/three-mesh-bvh  ·  lib/BVH-LICENSE.txt
+  EZ Tree 1.1.0，树木生成与叶片资源
+  https://github.com/dgreenheck/ez-tree  ·  lib/EZTREE-LICENSE.txt
+  https://github.com/dgreenheck/ez-tree/blob/main/src/app/public/textures/LICENSE.md
+
+岩面、树皮、石材与林下植被
+  Poly Haven  ·  CC0  ·  https://polyhaven.com/license
+  https://polyhaven.com/a/rock_face_03
+  https://polyhaven.com/a/mossy_rock
+  https://polyhaven.com/a/dark_wood
+  https://polyhaven.com/a/knotted_pine_bark
+  https://polyhaven.com/a/granite_tile_04
+  https://polyhaven.com/a/aerial_grass_rock
+  https://polyhaven.com/a/namaqualand_cliff_02
+  https://polyhaven.com/a/rock_face_02
+  https://polyhaven.com/a/rock_moss_set_01
+  https://polyhaven.com/a/fern_02
+  https://polyhaven.com/a/shrub_03
+
+网页字体
+  霞鹜文楷  ·  fonts/LXGWWenKai-OFL.txt
+  马善政毛笔楷书  ·  fonts/MaShanZheng-OFL.txt
+  仅提供本页所用字形的 WOFF2 子集。
